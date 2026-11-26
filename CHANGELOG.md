@@ -2,6 +2,12 @@
 
 All notable changes to Vela, newest first.
 
+## [Unreleased]
+
+### Fixed
+
+- **Flat candles stay visible.** Bars with the same high and low now draw a visible mark at that price, including when zoomed out.
+
 ## [0.10.19]
 
 ### Fixed

@@ -66,6 +66,7 @@ import { KeyboardController } from './core/KeyboardController';
 import { SceneGraph, paneLogScale, paneScaleMode, paneInvert, percentScaleFor, percentScaleForModel, type PaneNode, type HighlightArea, type SessionZones, type ScaleMode } from './core/SceneGraph';
 import { clampBarSpacing, defaultViewport, MIN_BAR_SPACING, MAX_BAR_SPACING, type ViewportState } from './core/ViewportState';
 import { Canvas2dBackend } from './backend/Canvas2dBackend';
+import { CANDLE_REVEAL_PENDING } from './backend/candle-lod';
 import type { IRenderBackend } from './backend/IRenderBackend';
 import { ChromeRenderer } from './chrome/ChromeRenderer';
 import { PriceAxisTickSource } from './chrome/priceAxisTicks';
@@ -1489,6 +1490,10 @@ export class NativeRenderer implements IChartRenderer {
     private revealCandle(b: OHLCV, i: number, p: number, n: number, style: IntroStyle): OHLCV {
         const SPAN = 0.55; // fraction of the timeline the wave takes to cross left→right
         const local = Math.max(0, Math.min(1, (p - (i / Math.max(1, n - 1)) * SPAN) / (1 - SPAN)));
+        if (local === 0) {
+            const pending = { ...b, high: b.open, low: b.open, close: b.open, [CANDLE_REVEAL_PENDING]: true };
+            return pending;
+        }
         let t: number;
         if (style === 'settle') {
             const c1 = 1.70158;

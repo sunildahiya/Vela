@@ -6,7 +6,7 @@ import type { SeriesSpec, LineLikeSeries, CandleSeries, LineStyle, CandleBarColo
 import { isLineLikeSeries, seriesShownOn } from '../../../core/model/series';
 import type { CoordinateSystem } from '../core/CoordinateSystem';
 import type { SceneGraph, PaneNode } from '../core/SceneGraph';
-import { candleTier, wickWidth, candleGeometry, snapY, aggregateCandleColumns, candleStickExtent, candleStickColor } from './candle-lod';
+import { candleTier, wickWidth, candleGeometry, snapY, aggregateCandleColumns, candleStickExtent, candleStickColor, isDrawableCandle } from './candle-lod';
 import { BASELINE_TOP_LINE, BASELINE_BOTTOM_LINE, BASELINE_FILL_ALPHA, BASELINE_FILL_ALPHA_FAR, COLUMNS_FILL_ALPHA, withAlpha, effectiveCandlePaint } from '../core/chartConfig';
 import { lineMarkerRadius, lineMarkersVisible, columnIsUp, columnGeometry, snapStroke, closeRuns, stepVertices } from './close-styles';
 import type { IRenderBackend } from './IRenderBackend';
@@ -250,7 +250,7 @@ export class Canvas2dBackend implements IRenderBackend {
         ctx.lineWidth = 1;
         for (let i = i0; i <= i1; i += 1) {
             const b = bars[i];
-            if (!b || b.high <= b.low) continue;
+            if (!isDrawableCandle(b)) continue;
             const x = Math.round(coords.logicalToX(i)) + 0.5;
             const color = barColors.get(b.time) ?? (b.close >= b.open ? up : down);
             const hY = coords.priceToY(b.high, pane.scale, pane.bounds);
@@ -258,7 +258,7 @@ export class Canvas2dBackend implements IRenderBackend {
             ctx.strokeStyle = color;
             ctx.beginPath();
             ctx.moveTo(x, hY);
-            ctx.lineTo(x, lY);
+            ctx.lineTo(x, b.high === b.low ? hY + 1 / coords.dpr : lY);
             if (drawTicks) {
                 const oY = coords.priceToY(b.open, pane.scale, pane.bounds);
                 const cY = coords.priceToY(b.close, pane.scale, pane.bounds);
@@ -541,7 +541,7 @@ export class Canvas2dBackend implements IRenderBackend {
         const fading = this.candleStructureAlpha > this.candleBodyAlpha + 0.001;
         for (let i = i0; i <= i1; i += 1) {
             const b = bars[i];
-            if (!b || b.high <= b.low) continue; // skip zero-range candles (e.g. the intro reveal's un-started state)
+            if (!isDrawableCandle(b)) continue;
             // Wick + body snapped to the device grid as one unit, so the wick is always
             // dead-center in the body and the gap between candles stays uniform.
             const g = candleGeometry(coords.logicalToX(i), spacing, coords.dpr, this.candleBodyScale);
@@ -589,7 +589,7 @@ export class Canvas2dBackend implements IRenderBackend {
                     ctx.lineTo(x, lY);
                 } else {
                     ctx.moveTo(x, hY);
-                    ctx.lineTo(x, lY);
+                    ctx.lineTo(x, b.high === b.low ? hY + 1 / coords.dpr : lY);
                 }
                 ctx.stroke();
             }
@@ -637,10 +637,9 @@ export class Canvas2dBackend implements IRenderBackend {
         extent: 'range' | 'body' = 'range',
     ): void {
         const yOf = (price: number): number => coords.priceToY(price, pane.scale, pane.bounds);
-        // A body can be flat (a doji): it keeps one device pixel, as a wide candle's does.
-        const minH = extent === 'body' ? 1 / coords.dpr : 0;
         ctx.lineWidth = 1;
         for (const s of aggregateCandleColumns(bars, i0, i1, (i) => coords.logicalToX(i), yOf, colorOf, extent)) {
+            const minH = extent === 'body' || s.hi === s.lo ? 1 / coords.dpr : 0;
             const x = s.x + 0.5;
             const top = yOf(s.hi);
             ctx.strokeStyle = s.color;

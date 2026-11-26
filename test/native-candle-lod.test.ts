@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { candleTier, wickWidth, candleGeometry, aggregateCandleColumns, candleStickExtent, candleStickColor, CANDLE_AGG_MAX_SPACING, CANDLE_BODY_MIN_SPACING, CANDLE_WICK_W } from '../src/renderers/native/backend/candle-lod';
+import { candleTier, wickWidth, candleGeometry, aggregateCandleColumns, candleStickExtent, candleStickColor, CANDLE_AGG_MAX_SPACING, CANDLE_BODY_MIN_SPACING, CANDLE_WICK_W, CANDLE_REVEAL_PENDING } from '../src/renderers/native/backend/candle-lod';
 import type { CandleStyle } from '../src/renderers/native/core/chartConfig';
 import type { OHLCV } from '../src/core/model/ohlcv';
 
@@ -195,19 +195,22 @@ describe('aggregateCandleColumns (sub-pixel LOD bucketing)', () => {
         expect(sticks).toEqual([{ x: 0, hi: 42, lo: 9, color: 'up' }]);
     });
 
-    it('emits one stick per pixel column and skips holes and zero-range bars', () => {
+    it('emits sticks for flat bars while skipping holes and inverted ranges', () => {
         const bars: Array<OHLCV | undefined> = [
             bar(1, 10, 12, 9, 11),
             bar(2, 11, 13, 10, 12),
             undefined,
-            bar(4, 20, 20, 20, 20), // zero-range: skipped
-            bar(5, 30, 32, 29, 31),
+            bar(4, 20, 20, 20, 20),
+            bar(5, 25, 24, 26, 25), // inverted: skipped
+            bar(6, 30, 32, 29, 31),
         ];
-        // Two bars in column 0, the last one in column 1.
+        bars.push(Object.assign(bar(7, 40, 40, 40, 40), { [CANDLE_REVEAL_PENDING]: true }));
+        // Two valid bars in each column, with a flat bar in the second.
         const xOf = (i: number): number => (i < 2 ? 0 : 1);
-        const sticks = aggregateCandleColumns(bars, 0, 4, xOf, yOf, dirColor);
+        const sticks = aggregateCandleColumns(bars, 0, bars.length - 1, xOf, yOf, dirColor);
         expect(sticks).toEqual([
             { x: 0, hi: 13, lo: 9, color: 'up' },
+            { x: 1, hi: 20, lo: 20, color: 'up' },
             { x: 1, hi: 32, lo: 29, color: 'up' },
         ]);
     });

@@ -6,7 +6,7 @@ import type { SeriesSpec, LineLikeSeries, CandleSeries, LineStyle, CandleBarColo
 import { isLineLikeSeries, seriesShownOn } from '../../../core/model/series';
 import type { CoordinateSystem } from '../core/CoordinateSystem';
 import type { SceneGraph, PaneNode } from '../core/SceneGraph';
-import { candleTier, wickWidth, candleGeometry, snapY, aggregateCandleColumns, candleStickExtent, candleStickColor } from './candle-lod';
+import { candleTier, wickWidth, candleGeometry, snapY, aggregateCandleColumns, candleStickExtent, candleStickColor, isDrawableCandle } from './candle-lod';
 import { BASELINE_TOP_LINE, BASELINE_BOTTOM_LINE, BASELINE_FILL_ALPHA, BASELINE_FILL_ALPHA_FAR, COLUMNS_FILL_ALPHA, withAlpha as cssWithAlpha, effectiveCandlePaint } from '../core/chartConfig';
 import { lineMarkerRadius, lineMarkersVisible, columnIsUp, columnGeometry, snapStroke, closeRuns, stepVertices } from './close-styles';
 import type { IRenderBackend } from './IRenderBackend';
@@ -755,12 +755,12 @@ export class WebGL2Backend implements IRenderBackend {
         const drawTicks = tier === 'full';
         for (let i = i0; i <= i1; i += 1) {
             const bar = bars[i];
-            if (!bar || bar.high <= bar.low) continue;
+            if (!isDrawableCandle(bar)) continue;
             const c = parseColor(barColors.get(bar.time) ?? (bar.close >= bar.open ? up : down));
             const x = Math.round(coords.logicalToX(i));
             const hY = coords.priceToY(bar.high, pane.scale, pane.bounds);
             const lY = coords.priceToY(bar.low, pane.scale, pane.bounds);
-            b.rect(x - 0.5, hY, 1, lY - hY, c);
+            b.rect(x - 0.5, hY, 1, bar.high === bar.low ? 1 / coords.dpr : lY - hY, c);
             if (drawTicks) {
                 const oY = coords.priceToY(bar.open, pane.scale, pane.bounds);
                 const cY = coords.priceToY(bar.close, pane.scale, pane.bounds);
@@ -993,7 +993,7 @@ export class WebGL2Backend implements IRenderBackend {
         const fading = this.candleStructureAlpha > this.candleBodyAlpha + 0.001;
         for (let i = i0; i <= i1; i += 1) {
             const bar = bars[i];
-            if (!bar || bar.high <= bar.low) continue; // skip zero-range candles (e.g. the intro reveal's un-started state)
+            if (!isDrawableCandle(bar)) continue;
             // Wick + body snapped to the device grid as one unit, so the wick is always
             // dead-center in the body and the gap between candles stays uniform.
             const g = candleGeometry(coords.logicalToX(i), spacing, coords.dpr, this.candleBodyScale);
@@ -1030,7 +1030,7 @@ export class WebGL2Backend implements IRenderBackend {
                     b.rect(g.wickX, hY, g.wickW, Math.max(0, bodyTop - hY), wCol);
                     b.rect(g.wickX, bodyTop + bodyH, g.wickW, Math.max(0, lY - (bodyTop + bodyH)), wCol);
                 } else {
-                    b.rect(g.wickX, hY, g.wickW, lY - hY, wCol);
+                    b.rect(g.wickX, hY, g.wickW, bar.high === bar.low ? 1 / coords.dpr : lY - hY, wCol);
                 }
             }
             if (drawBody) {
@@ -1066,9 +1066,8 @@ export class WebGL2Backend implements IRenderBackend {
      */
     private emitCandlesAggregated(b: Batch, bars: OHLCV[], i0: number, i1: number, coords: CoordinateSystem, pane: PaneNode, colorOf: (bar: OHLCV) => string, extent: 'range' | 'body' = 'range'): void {
         const yOf = (price: number): number => coords.priceToY(price, pane.scale, pane.bounds);
-        // A body can be flat (a doji): it keeps one device pixel, as a wide candle's does.
-        const minH = extent === 'body' ? 1 / coords.dpr : 0;
         for (const s of aggregateCandleColumns(bars, i0, i1, (i) => coords.logicalToX(i), yOf, colorOf, extent)) {
+            const minH = extent === 'body' || s.hi === s.lo ? 1 / coords.dpr : 0;
             const c = parseColor(s.color);
             const hY = yOf(s.hi);
             b.rect(s.x - 0.5, hY, 1, Math.max(minH, yOf(s.lo) - hY), c);

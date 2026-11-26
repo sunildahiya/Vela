@@ -15,6 +15,15 @@
 import type { OHLCV } from '../../../core/model/ohlcv';
 import type { CandleStyle } from '../core/chartConfig';
 
+/** Marks a render-only bar whose intro animation has yet to reach it. */
+export const CANDLE_REVEAL_PENDING = Symbol('candle reveal pending');
+
+export function isDrawableCandle(
+    bar: (OHLCV & { [CANDLE_REVEAL_PENDING]?: boolean }) | undefined,
+): bar is OHLCV {
+    return !!bar && bar.high >= bar.low && !bar[CANDLE_REVEAL_PENDING];
+}
+
 export type CandleTier = 'full' | 'wick' | 'aggregate';
 
 /**
@@ -198,7 +207,7 @@ export function aggregateCandleColumns(
     };
     for (let i = i0; i <= i1; i += 1) {
         const b = bars[i];
-        if (!b || b.high <= b.low) continue;
+        if (!isDrawableCandle(b)) continue;
         const x = Math.round(xOf(i));
         if (x !== col) {
             flush();
